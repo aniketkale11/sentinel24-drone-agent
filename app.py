@@ -421,7 +421,7 @@ with tab_inject:
                 st.video(str(suspect_vid))
                 if st.button("🚨 Analyze Suspect Break-in Video (Night)", use_container_width=True):
                     with st.spinner("Sampling keyframes & analyzing break-in video..."):
-                        n = _process_video_clip(suspect_vid, "00:01", "Garage", 12.0, 85, 2, None)
+                        n = _process_video_clip(suspect_vid, "00:01", "Garage", 12.0, 85, 3, None)
                     st.success(f"Processed {n} keyframes from {suspect_vid.name}!")
                     st.rerun()
         if normal_vid.exists():
@@ -429,7 +429,7 @@ with tab_inject:
                 st.video(str(normal_vid))
                 if st.button("📹 Analyze Normal CCTV Clip (Daytime)", use_container_width=True):
                     with st.spinner("Sampling keyframes & analyzing normal CCTV clip..."):
-                        n = _process_video_clip(normal_vid, "12:00", "Main Gate", 14.0, 88, 2, None)
+                        n = _process_video_clip(normal_vid, "12:00", "Main Gate", 14.0, 88, 3, None)
                     st.success(f"Processed {n} keyframes from {normal_vid.name}!")
                     st.rerun()
 

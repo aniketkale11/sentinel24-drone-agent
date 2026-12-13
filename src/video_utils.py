@@ -41,9 +41,14 @@ def extract_video_keyframes(
             ok, frame = cap.read()
             if not ok or frame is None:
                 continue
+            # Resize large frames to max 640px wide for fast VLM upload & inference
+            fh, fw = frame.shape[:2]
+            if fw > 640:
+                new_h = max(1, int(fh * (640 / fw)))
+                frame = cv2.resize(frame, (640, new_h), interpolation=cv2.INTER_AREA)
             offset_sec = int(idx / max(fps, 0.1))
             out_path = dest / f"{prefix}_frame_{idx}.jpg"
-            cv2.imwrite(str(out_path), frame)
+            cv2.imwrite(str(out_path), frame, [cv2.IMWRITE_JPEG_QUALITY, 82])
             extracted.append((offset_sec, str(out_path)))
 
         return extracted

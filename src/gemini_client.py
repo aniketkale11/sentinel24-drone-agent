@@ -30,6 +30,7 @@ class GeminiAnalyst:
         self.api_key = (api_key or os.getenv("GEMINI_API_KEY") or "").strip()
         self.model = model
         self.last_error: Optional[str] = None
+        self._exhausted_models: set[str] = set()
         self._client = None
 
         if self.api_key:
@@ -43,7 +44,12 @@ class GeminiAnalyst:
 
     def _candidate_models(self) -> list[str]:
         ordered = [self.model] + [m for m in self.FALLBACK_MODELS if m != self.model]
-        return ordered
+        active = [m for m in ordered if m not in self._exhausted_models]
+        return active or ordered
+
+    def _mark_if_exhausted(self, model_name: str, err_msg: str) -> None:
+        if "429" in err_msg or "RESOURCE_EXHAUSTED" in err_msg or "404" in err_msg:
+            self._exhausted_models.add(model_name)
 
     @property
     def is_available(self) -> bool:
@@ -95,6 +101,7 @@ class GeminiAnalyst:
                 return _GeminiFrameAnalysis.model_validate_json(resp.text)
             except Exception as exc:
                 self.last_error = str(exc)
+                self._mark_if_exhausted(candidate, self.last_error)
         return None
 
     def summarize_patrol(
@@ -136,6 +143,7 @@ class GeminiAnalyst:
                 return json.loads(resp.text)
             except Exception as exc:
                 self.last_error = str(exc)
+                self._mark_if_exhausted(candidate, self.last_error)
         return None
 
     def answer_followup(
@@ -177,5 +185,6 @@ class GeminiAnalyst:
                 return (resp.text or "").strip()
             except Exception as exc:
                 self.last_error = str(exc)
+                self._mark_if_exhausted(candidate, self.last_error)
         return None
 

@@ -256,10 +256,6 @@ elif st.session_state.patrol_summary:
         """,
         unsafe_allow_html=True,
     )
-    if not agent.gemini.is_available:
-        st.warning("⚠️ `GEMINI_API_KEY` is not set in Streamlit Secrets — running in offline `hybrid-rule` mode (cannot inspect video pixels).")
-    elif agent.gemini.last_error:
-        st.warning(f"⚠️ Gemini API fallback active (`hybrid-rule` used): `{agent.gemini.last_error[:180]}`")
 
 # ---------------- Clean 5-Tab Navigation (1 Job Per Tab!) ----------------
 tab_overview, tab_alerts, tab_index, tab_chat, tab_inject = st.tabs(

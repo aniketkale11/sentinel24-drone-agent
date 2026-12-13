@@ -1,4 +1,4 @@
-"""Sentinel-24: Drone Security Analyst Agent — Streamlit Operations Dashboard."""
+"""Sentinel-24: Drone Security Analyst Agent — Clean, User-Friendly Operations Dashboard."""
 
 from __future__ import annotations
 
@@ -17,37 +17,44 @@ from src.storage import FrameIndexDB
 from src.video_utils import advance_timestamp, extract_video_keyframes
 
 st.set_page_config(
-    page_title="Sentinel-24 | Drone Security Analyst Agent",
+    page_title="Sentinel-24 | Drone Security Analyst",
     page_icon="🛸",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
 )
 
-# Custom dark ops styling
+# Clean dark-ops styling
 st.markdown(
     """
     <style>
-    .block-container { padding-top: 1.5rem; padding-bottom: 2rem; }
+    .block-container { padding-top: 1.2rem; padding-bottom: 2rem; max-width: 1200px; }
     .alert-critical {
         background: rgba(239, 68, 68, 0.12);
         border-left: 4px solid #EF4444;
         padding: 12px 14px;
-        border-radius: 6px;
+        border-radius: 8px;
         margin-bottom: 8px;
     }
     .alert-warning {
         background: rgba(245, 158, 11, 0.12);
         border-left: 4px solid #F59E0B;
         padding: 12px 14px;
-        border-radius: 6px;
+        border-radius: 8px;
         margin-bottom: 8px;
     }
     .summary-banner {
-        background: linear-gradient(90deg, rgba(0,212,255,0.12), rgba(19,26,38,0.9));
+        background: linear-gradient(90deg, rgba(0,212,255,0.12), rgba(19,26,38,0.92));
         border: 1px solid rgba(0,212,255,0.35);
-        border-radius: 10px;
+        border-radius: 12px;
         padding: 16px 20px;
-        margin-bottom: 16px;
+        margin: 10px 0 16px 0;
+    }
+    .welcome-box {
+        background: #131A26;
+        border: 1px solid #243044;
+        border-radius: 12px;
+        padding: 20px 24px;
+        margin: 12px 0 18px 0;
     }
     </style>
     """,
@@ -89,284 +96,8 @@ _init_state()
 agent: DroneSecurityAgent = st.session_state.agent
 db: FrameIndexDB = st.session_state.db
 scenarios = get_scenarios()
-
-# ---------------- Sidebar ----------------
 use_ai = agent.gemini.is_available
-with st.sidebar:
-    st.markdown("## 🛸 Sentinel-24 Control")
-    st.caption("1️⃣ Pick a scenario and run the drone patrol:")
-    selected_scenario = st.selectbox(
-        "Patrol Scenario",
-        options=list(scenarios.keys()),
-        index=list(scenarios.keys()).index(st.session_state.scenario_name),
-        help="Switch between normal, repeat-entry/midnight, and emergency drone patrols.",
-    )
-    if selected_scenario != st.session_state.scenario_name:
-        st.session_state.scenario_name = selected_scenario
-        agent.reset()
-        st.session_state.step_idx = 0
-        st.session_state.chat_history = []
-        st.session_state.patrol_summary = None
-        st.rerun()
 
-    current_frames = scenarios[selected_scenario]
-    total_frames = len(current_frames)
-
-    col_run, col_step = st.columns(2)
-    with col_run:
-        if st.button("▶ Run Full", use_container_width=True, type="primary", help="Process all frames in the selected scenario at once."):
-            while st.session_state.step_idx < total_frames:
-                agent.process_frame(current_frames[st.session_state.step_idx], use_ai=use_ai)
-                st.session_state.step_idx += 1
-            st.session_state.patrol_summary = agent.summarize_patrol(use_ai=use_ai)
-            st.rerun()
-
-    with col_step:
-        disabled_step = st.session_state.step_idx >= total_frames
-        if st.button("⏭ Step 1", use_container_width=True, disabled=disabled_step, help="Process 1 frame at a time to watch memory & alerts update live."):
-            agent.process_frame(current_frames[st.session_state.step_idx], use_ai=use_ai)
-            st.session_state.step_idx += 1
-            st.session_state.patrol_summary = agent.summarize_patrol(use_ai=use_ai)
-            st.rerun()
-
-    if st.button("🔄 Reset Session", use_container_width=True):
-        agent.reset()
-        st.session_state.step_idx = 0
-        st.session_state.chat_history = []
-        st.session_state.patrol_summary = None
-        st.rerun()
-
-    st.progress(
-        min(st.session_state.step_idx / max(total_frames, 1), 1.0),
-        text=f"Processed {st.session_state.step_idx}/{total_frames} scenario frames",
-    )
-
-    st.divider()
-    st.markdown("**How It Works**")
-    st.caption(
-        "1. **Fuse:** Pair drone telemetry + camera frame\n"
-        "2. **Remember:** Track loitering & repeat visits\n"
-        "3. **Act:** Raise alerts, index frames & answer Q&A"
-    )
-
-# ---------------- Main Header ----------------
-st.markdown("# 🛸 Sentinel-24 — Drone Security Analyst")
-st.caption("Watches a property from a docked drone, logs vehicles & people, raises real-time alerts, and answers follow-up questions.")
-
-all_frames = db.get_all_frames()
-all_alerts = db.get_all_alerts()
-all_logs = db.get_all_logs()
-
-crit_alerts = [a for a in all_alerts if a.severity == "CRITICAL"]
-warn_alerts = [a for a in all_alerts if a.severity == "WARNING"]
-latest_frame = all_frames[-1] if all_frames else None
-
-# KPI Row
-k1, k2, k3, k4, k5 = st.columns(5)
-k1.metric("Indexed Frames", len(all_frames), help="Total video frames analyzed and saved in the searchable index.")
-k2.metric("Critical Alerts", len(crit_alerts), help="High-priority threats (midnight loitering, fence breach, fire/smoke).")
-k3.metric("Warnings", len(warn_alerts), help="Noteworthy events (repeat vehicle visits, after-hours presence, low battery).")
-k4.metric("Drone Battery", f"{latest_frame['battery_pct']}%" if latest_frame else "100%", help="Latest drone battery level from telemetry.")
-k5.metric("Current Zone", latest_frame["zone"] if latest_frame else "Dock", help="Property zone the drone is currently monitoring.")
-
-# One-Sentence AI Summary Banner or Quick Start Guide
-if st.session_state.patrol_summary:
-    ps = st.session_state.patrol_summary
-    recs_html = "".join(f"<li>{r}</li>" for r in ps.get("recommendations", []))
-    st.markdown(
-        f"""
-        <div class="summary-banner">
-            <strong>🧠 One-Sentence Patrol Summary</strong> <span style="opacity:0.7;">({ps.get('engine', 'hybrid-rule')})</span><br/>
-            <span style="font-size:1.05rem;">{ps['one_sentence_summary']}</span>
-            <ul style="margin-top:8px; margin-bottom:0;">{recs_html}</ul>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-else:
-    st.info(
-        "👋 **Quick Start:** Click **▶ Run Full** in the left sidebar to analyze a patrol, "
-        "or open **🧪 Test Live Input** below to upload your own image/video."
-    )
-
-# ---------------- Map + Telemetry ----------------
-map_col, chart_col = st.columns([1.15, 1])
-
-with map_col:
-    st.subheader("📍 Property Zone Map & Drone Position")
-    zone_severity: dict[str, str] = {}
-    for a in all_alerts:
-        prev = zone_severity.get(a.zone)
-        if a.severity == "CRITICAL" or prev is None:
-            zone_severity[a.zone] = a.severity
-
-    fig_map = go.Figure()
-    fig_map.add_shape(
-        type="rect", x0=5, y0=5, x1=95, y1=95,
-        line=dict(color="#2E3D55", width=2, dash="dot"),
-    )
-
-    for zname, coords in PROPERTY_ZONES.items():
-        sev = zone_severity.get(zname)
-        is_current = latest_frame and latest_frame["zone"] == zname
-        color = "#38BDF8" if is_current else "#64748B"
-        if sev == "CRITICAL":
-            color = "#EF4444"
-        elif sev == "WARNING":
-            color = "#F59E0B"
-
-        fig_map.add_trace(
-            go.Scatter(
-                x=[coords["x"]],
-                y=[coords["y"]],
-                mode="markers+text",
-                marker=dict(size=22 if is_current else 16, color=color, line=dict(width=2, color="#FFFFFF")),
-                text=[f"{'🛸 ' if is_current else ''}{zname}"],
-                textposition="top center",
-                hovertext=f"{zname}: {coords['desc']}",
-                showlegend=False,
-            )
-        )
-
-    fig_map.update_layout(
-        height=310,
-        margin=dict(l=10, r=10, t=10, b=10),
-        paper_bgcolor="#0B0F17",
-        plot_bgcolor="#131A26",
-        xaxis=dict(range=[0, 100], showgrid=False, zeroline=False, showticklabels=False),
-        yaxis=dict(range=[0, 100], showgrid=False, zeroline=False, showticklabels=False),
-    )
-    st.plotly_chart(fig_map, use_container_width=True)
-
-with chart_col:
-    st.subheader("📡 Drone Telemetry Stream")
-    if all_frames:
-        df_tel = pd.DataFrame(
-            [
-                {
-                    "Frame": f"F{f['frame_id']} ({f['timestamp']})",
-                    "Battery (%)": f["battery_pct"],
-                    "Altitude (m)": f["altitude_m"],
-                }
-                for f in all_frames
-            ]
-        )
-        fig_tel = go.Figure()
-        fig_tel.add_trace(go.Scatter(x=df_tel["Frame"], y=df_tel["Battery (%)"], mode="lines+markers", name="Battery %", line=dict(color="#00D4FF")))
-        fig_tel.add_trace(go.Scatter(x=df_tel["Frame"], y=df_tel["Altitude (m)"], mode="lines+markers", name="Altitude (m)", line=dict(color="#A78BFA")))
-        fig_tel.update_layout(
-            height=310,
-            margin=dict(l=10, r=10, t=10, b=10),
-            paper_bgcolor="#0B0F17",
-            plot_bgcolor="#131A26",
-            legend=dict(orientation="h", y=1.12),
-        )
-        st.plotly_chart(fig_tel, use_container_width=True)
-    else:
-        st.caption("Telemetry graph will populate as frames arrive.")
-
-# ---------------- Tabs ----------------
-tab_alerts, tab_index, tab_chat, tab_inject = st.tabs(
-    [
-        f"🚨 Alerts & Logs ({len(all_alerts)})",
-        f"🗂️ Frame-by-Frame Index ({len(all_frames)})",
-        "💬 Ask the Agent (Q&A)",
-        "🧪 Live Frame Injector",
-    ]
-)
-
-with tab_alerts:
-    c_left, c_right = st.columns([1.1, 1])
-    with c_left:
-        st.markdown("#### Security & Safety Alerts")
-        if not all_alerts:
-            st.success("No security or safety alerts raised.")
-        for a in reversed(all_alerts):
-            css_cls = "alert-critical" if a.severity == "CRITICAL" else "alert-warning"
-            st.markdown(
-                f"""
-                <div class="{css_cls}">
-                    <strong>[{a.severity}] {a.title}</strong> — <code>Frame #{a.frame_id} • {a.timestamp} • {a.zone}</code><br/>
-                    {a.message}<br/>
-                    <small><b>Rule:</b> {a.rule_triggered} &nbsp;|&nbsp; <b>Recommended Action:</b> {a.recommended_action}</small>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-
-    with c_right:
-        st.markdown("#### Activity Logs")
-        if all_logs:
-            df_logs = pd.DataFrame(
-                [
-                    {
-                        "Frame": l.frame_id,
-                        "Time": l.timestamp,
-                        "Zone": l.zone,
-                        "Log Entry": l.message,
-                        "Engine": l.engine,
-                    }
-                    for l in all_logs
-                ]
-            )
-            st.dataframe(df_logs, use_container_width=True, hide_index=True)
-        else:
-            st.caption("No logs recorded yet.")
-
-with tab_index:
-    st.markdown("#### Search Indexed Frames (SQLite + FTS5)")
-    f1, f2, f3, f4 = st.columns([2, 1, 1, 1])
-    q_obj = f1.text_input("Object / Keyword Query", placeholder="e.g. truck, Ford F150, person, smoke")
-    q_zone = f2.selectbox("Zone", options=["All"] + list(PROPERTY_ZONES.keys()))
-    q_start = f3.text_input("Start Time (HH:MM)", placeholder="00:00")
-    q_end = f4.text_input("End Time (HH:MM)", placeholder="23:59")
-
-    results = db.query_frames(
-        object_query=q_obj or None,
-        zone=q_zone,
-        start_time=q_start or None,
-        end_time=q_end or None,
-    )
-    st.caption(f"Showing {len(results)} matching frame(s)")
-    for r in results:
-        ents = ", ".join(f"{e.label} ({e.activity})" for e in r["entities"]) or "None"
-        with st.expander(
-            f"Frame #{r['frame_id']} | {r['timestamp']} | {r['zone']} | {r['description']}",
-            expanded=False,
-        ):
-            st.write(f"**Entities:** {ents}")
-            st.write(
-                f"**Telemetry:** Altitude `{r['altitude_m']}m` • Battery `{r['battery_pct']}%` • Status `{r['dock_status']}` • Engine `{r['engine_used']}`"
-            )
-            st.write(f"**Agent Reasoning Trace:** {r['reasoning_trace']}")
-
-with tab_chat:
-    st.markdown("#### Ask Follow-Up Questions")
-    qcols = st.columns(4)
-    quick_qs = [
-        "What objects were in the video?",
-        "Show all truck events",
-        "Why was an alert raised at midnight?",
-        "How many times did the Blue Ford F150 appear?",
-    ]
-    clicked_q = None
-    for idx, qq in enumerate(quick_qs):
-        if qcols[idx].button(qq, use_container_width=True):
-            clicked_q = qq
-
-    user_q = st.chat_input("Ask about objects, timestamps, alerts, or patterns...")
-    active_q = clicked_q or user_q
-
-    if active_q:
-        st.session_state.chat_history.append({"role": "user", "content": active_q})
-        resp = agent.ask_followup(active_q, use_ai=use_ai)
-        st.session_state.chat_history.append(
-            {"role": "assistant", "content": f"{resp['answer']}\n\n_Engine: {resp['engine']}_"}
-        )
-
-    for msg in st.session_state.chat_history:
-        with st.chat_message(msg["role"]):
-            st.markdown(msg["content"])
 
 def _process_video_clip(
     video_path: Path,
@@ -409,12 +140,307 @@ def _process_video_clip(
     return len(keyframes)
 
 
+# Optional compact sidebar info (for users who open it)
+with st.sidebar:
+    st.markdown("### 🛸 About Sentinel-24")
+    st.caption(
+        "1. **Fuse:** Telemetry + Camera Frame\n"
+        "2. **Remember:** Loitering & Repeat Visits\n"
+        "3. **Act:** Alerts, Searchable Index & Q&A"
+    )
+
+# ---------------- Header ----------------
+st.markdown("# 🛸 Sentinel-24 — Drone Security Analyst")
+st.caption("AI security guard for docked drones: detects intruders & vehicles, raises alerts, indexes frames, and answers questions.")
+
+# ---------------- Top Control Bar (Right in front of the user!) ----------------
+ctrl_1, ctrl_2, ctrl_3, ctrl_4 = st.columns([2.6, 1.1, 1.0, 0.8])
+with ctrl_1:
+    selected_scenario = st.selectbox(
+        "Choose Patrol Scenario",
+        options=list(scenarios.keys()),
+        index=list(scenarios.keys()).index(st.session_state.scenario_name),
+        label_visibility="collapsed",
+    )
+    if selected_scenario != st.session_state.scenario_name:
+        st.session_state.scenario_name = selected_scenario
+        agent.reset()
+        st.session_state.step_idx = 0
+        st.session_state.chat_history = []
+        st.session_state.patrol_summary = None
+        st.rerun()
+
+current_frames = scenarios[selected_scenario]
+total_frames = len(current_frames)
+
+with ctrl_2:
+    if st.button("▶ Run Full Patrol", use_container_width=True, type="primary"):
+        while st.session_state.step_idx < total_frames:
+            agent.process_frame(current_frames[st.session_state.step_idx], use_ai=use_ai)
+            st.session_state.step_idx += 1
+        st.session_state.patrol_summary = agent.summarize_patrol(use_ai=use_ai)
+        st.rerun()
+
+with ctrl_3:
+    disabled_step = st.session_state.step_idx >= total_frames
+    if st.button("⏭ Step 1 Frame", use_container_width=True, disabled=disabled_step):
+        agent.process_frame(current_frames[st.session_state.step_idx], use_ai=use_ai)
+        st.session_state.step_idx += 1
+        st.session_state.patrol_summary = agent.summarize_patrol(use_ai=use_ai)
+        st.rerun()
+
+with ctrl_4:
+    if st.button("🔄 Reset", use_container_width=True):
+        agent.reset()
+        st.session_state.step_idx = 0
+        st.session_state.chat_history = []
+        st.session_state.patrol_summary = None
+        st.rerun()
+
+all_frames = db.get_all_frames()
+all_alerts = db.get_all_alerts()
+all_logs = db.get_all_logs()
+crit_alerts = [a for a in all_alerts if a.severity == "CRITICAL"]
+warn_alerts = [a for a in all_alerts if a.severity == "WARNING"]
+latest_frame = all_frames[-1] if all_frames else None
+
+# ---------------- KPI Strip ----------------
+k1, k2, k3, k4, k5 = st.columns(5)
+k1.metric("Frames Analyzed", len(all_frames), help="Total frames saved in the searchable index.")
+k2.metric("Critical Alerts", len(crit_alerts), help="Immediate threats (midnight loitering, fence breach, fire).")
+k3.metric("Warnings", len(warn_alerts), help="Repeat vehicle entries, after-hours presence, or low battery.")
+k4.metric("Drone Battery", f"{latest_frame['battery_pct']}%" if latest_frame else "100%")
+k5.metric("Current Zone", latest_frame["zone"] if latest_frame else "Dock")
+
+# ---------------- Welcome Card (when empty) or AI Summary Banner ----------------
+suspect_vid = Path("assets/garage_breakin_30s (Suspect detected).mp4")
+normal_vid = Path("assets/Noraml CCTV clip.mp4")
+
+if not all_frames:
+    st.markdown(
+        """
+        <div class="welcome-box">
+            <strong>👋 Welcome! Pick any 1-click option below to see Sentinel-24 in action:</strong><br/>
+            <span style="opacity:0.8; font-size:0.92rem;">
+                Click <b>▶ Run Full Patrol</b> above to test simulated drone patrols, or test a real CCTV video directly:
+            </span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    w1, w2, w3 = st.columns(3)
+    if w1.button("▶ Run Flagship 24h Patrol", use_container_width=True, type="primary"):
+        while st.session_state.step_idx < total_frames:
+            agent.process_frame(current_frames[st.session_state.step_idx], use_ai=use_ai)
+            st.session_state.step_idx += 1
+        st.session_state.patrol_summary = agent.summarize_patrol(use_ai=use_ai)
+        st.rerun()
+    if suspect_vid.exists() and w2.button("🚨 Test Break-in Video (Night)", use_container_width=True):
+        with st.spinner("Analyzing break-in video..."):
+            _process_video_clip(suspect_vid, "00:01", "Garage", 12.0, 85, 3, None)
+        st.rerun()
+    if normal_vid.exists() and w3.button("📹 Test Normal CCTV (Daytime)", use_container_width=True):
+        with st.spinner("Analyzing normal CCTV clip..."):
+            _process_video_clip(normal_vid, "12:00", "Main Gate", 14.0, 88, 3, None)
+        st.rerun()
+elif st.session_state.patrol_summary:
+    ps = st.session_state.patrol_summary
+    recs_html = "".join(f"<li>{r}</li>" for r in ps.get("recommendations", []))
+    st.markdown(
+        f"""
+        <div class="summary-banner">
+            <strong>🧠 One-Sentence AI Patrol Summary</strong> <span style="opacity:0.7;">({ps.get('engine', 'hybrid-rule')})</span><br/>
+            <span style="font-size:1.05rem;">{ps['one_sentence_summary']}</span>
+            <ul style="margin-top:8px; margin-bottom:0;">{recs_html}</ul>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+# ---------------- Clean 5-Tab Navigation (1 Job Per Tab!) ----------------
+tab_overview, tab_alerts, tab_index, tab_chat, tab_inject = st.tabs(
+    [
+        "📊 Overview & Map",
+        f"🚨 Alerts & Logs ({len(all_alerts)})",
+        f"🗂️ Search Frames ({len(all_frames)})",
+        "💬 Ask AI (Q&A)",
+        "🎥 Test Live Video / Image",
+    ]
+)
+
+with tab_overview:
+    st.caption("Live property map showing where the drone is and which zones have alerts, plus battery & altitude history.")
+    map_col, chart_col = st.columns([1.15, 1])
+
+    with map_col:
+        st.subheader("📍 Property Zone Map")
+        zone_severity: dict[str, str] = {}
+        for a in all_alerts:
+            prev = zone_severity.get(a.zone)
+            if a.severity == "CRITICAL" or prev is None:
+                zone_severity[a.zone] = a.severity
+
+        fig_map = go.Figure()
+        fig_map.add_shape(
+            type="rect", x0=5, y0=5, x1=95, y1=95,
+            line=dict(color="#2E3D55", width=2, dash="dot"),
+        )
+        for zname, coords in PROPERTY_ZONES.items():
+            sev = zone_severity.get(zname)
+            is_current = latest_frame and latest_frame["zone"] == zname
+            color = "#38BDF8" if is_current else "#64748B"
+            if sev == "CRITICAL":
+                color = "#EF4444"
+            elif sev == "WARNING":
+                color = "#F59E0B"
+
+            fig_map.add_trace(
+                go.Scatter(
+                    x=[coords["x"]],
+                    y=[coords["y"]],
+                    mode="markers+text",
+                    marker=dict(size=22 if is_current else 16, color=color, line=dict(width=2, color="#FFFFFF")),
+                    text=[f"{'🛸 ' if is_current else ''}{zname}"],
+                    textposition="top center",
+                    hovertext=f"{zname}: {coords['desc']}",
+                    showlegend=False,
+                )
+            )
+        fig_map.update_layout(
+            height=310,
+            margin=dict(l=10, r=10, t=10, b=10),
+            paper_bgcolor="#0B0F17",
+            plot_bgcolor="#131A26",
+            xaxis=dict(range=[0, 100], showgrid=False, zeroline=False, showticklabels=False),
+            yaxis=dict(range=[0, 100], showgrid=False, zeroline=False, showticklabels=False),
+        )
+        st.plotly_chart(fig_map, use_container_width=True)
+
+    with chart_col:
+        st.subheader("📡 Drone Battery & Altitude")
+        if all_frames:
+            df_tel = pd.DataFrame(
+                [
+                    {
+                        "Frame": f"F{f['frame_id']} ({f['timestamp']})",
+                        "Battery (%)": f["battery_pct"],
+                        "Altitude (m)": f["altitude_m"],
+                    }
+                    for f in all_frames
+                ]
+            )
+            fig_tel = go.Figure()
+            fig_tel.add_trace(go.Scatter(x=df_tel["Frame"], y=df_tel["Battery (%)"], mode="lines+markers", name="Battery %", line=dict(color="#00D4FF")))
+            fig_tel.add_trace(go.Scatter(x=df_tel["Frame"], y=df_tel["Altitude (m)"], mode="lines+markers", name="Altitude (m)", line=dict(color="#A78BFA")))
+            fig_tel.update_layout(
+                height=310,
+                margin=dict(l=10, r=10, t=10, b=10),
+                paper_bgcolor="#0B0F17",
+                plot_bgcolor="#131A26",
+                legend=dict(orientation="h", y=1.12),
+            )
+            st.plotly_chart(fig_tel, use_container_width=True)
+        else:
+            st.info("Run a patrol or test a video above to see live battery & altitude telemetry.")
+
+with tab_alerts:
+    st.caption("Immediate security/safety alerts raised by the agent (left) and the full chronological activity log (right).")
+    c_left, c_right = st.columns([1.1, 1])
+    with c_left:
+        st.markdown("#### Security & Safety Alerts")
+        if not all_alerts:
+            st.success("No security or safety alerts raised.")
+        for a in reversed(all_alerts):
+            css_cls = "alert-critical" if a.severity == "CRITICAL" else "alert-warning"
+            st.markdown(
+                f"""
+                <div class="{css_cls}">
+                    <strong>[{a.severity}] {a.title}</strong> — <code>Frame #{a.frame_id} • {a.timestamp} • {a.zone}</code><br/>
+                    {a.message}<br/>
+                    <small><b>Rule:</b> {a.rule_triggered} &nbsp;|&nbsp; <b>Recommended Action:</b> {a.recommended_action}</small>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+    with c_right:
+        st.markdown("#### Activity Logs")
+        if all_logs:
+            df_logs = pd.DataFrame(
+                [
+                    {
+                        "Frame": l.frame_id,
+                        "Time": l.timestamp,
+                        "Zone": l.zone,
+                        "Log Entry": l.message,
+                        "Engine": l.engine,
+                    }
+                    for l in all_logs
+                ]
+            )
+            st.dataframe(df_logs, use_container_width=True, hide_index=True)
+        else:
+            st.caption("No logs recorded yet.")
+
+with tab_index:
+    st.caption("Search every analyzed frame stored in SQLite + FTS5 by object (e.g. 'Ford F150'), zone, or time window.")
+    f1, f2, f3, f4 = st.columns([2, 1, 1, 1])
+    q_obj = f1.text_input("Search Object or Keyword", placeholder="e.g. truck, Ford F150, person, smoke")
+    q_zone = f2.selectbox("Zone", options=["All"] + list(PROPERTY_ZONES.keys()))
+    q_start = f3.text_input("From Time (HH:MM)", placeholder="00:00")
+    q_end = f4.text_input("To Time (HH:MM)", placeholder="23:59")
+
+    results = db.query_frames(
+        object_query=q_obj or None,
+        zone=q_zone,
+        start_time=q_start or None,
+        end_time=q_end or None,
+    )
+    st.caption(f"Showing {len(results)} matching frame(s)")
+    for r in results:
+        ents = ", ".join(f"{e.label} ({e.activity})" for e in r["entities"]) or "None"
+        with st.expander(
+            f"Frame #{r['frame_id']} | {r['timestamp']} | {r['zone']} | {r['description']}",
+            expanded=False,
+        ):
+            st.write(f"**Entities:** {ents}")
+            st.write(
+                f"**Telemetry:** Altitude `{r['altitude_m']}m` • Battery `{r['battery_pct']}%` • Status `{r['dock_status']}` • Engine `{r['engine_used']}`"
+            )
+            st.write(f"**Agent Reasoning Trace:** {r['reasoning_trace']}")
+
+with tab_chat:
+    st.caption("Ask follow-up questions in plain English about what the drone saw across the patrol.")
+    qcols = st.columns(4)
+    quick_qs = [
+        "What objects were in the video?",
+        "Show all truck events",
+        "Why was an alert raised at midnight?",
+        "How many times did the Blue Ford F150 appear?",
+    ]
+    clicked_q = None
+    for idx, qq in enumerate(quick_qs):
+        if qcols[idx].button(qq, use_container_width=True):
+            clicked_q = qq
+
+    user_q = st.chat_input("Ask anything about objects, timestamps, or alerts...")
+    active_q = clicked_q or user_q
+
+    if active_q:
+        st.session_state.chat_history.append({"role": "user", "content": active_q})
+        resp = agent.ask_followup(active_q, use_ai=use_ai)
+        st.session_state.chat_history.append(
+            {"role": "assistant", "content": f"{resp['answer']}\n\n_Engine: {resp['engine']}_"}
+        )
+
+    for msg in st.session_state.chat_history:
+        with st.chat_message(msg["role"]):
+            st.markdown(msg["content"])
+
 with tab_inject:
-    st.markdown("#### Inject Dynamic Frame & Telemetry (Text, Real Image, or Video Clip)")
-    suspect_vid = Path("assets/garage_breakin_30s (Suspect detected).mp4")
-    normal_vid = Path("assets/Noraml CCTV clip.mp4")
+    st.caption("Watch and test our 2 sample CCTV clips in 1 click, or upload your own text, photo, or MP4 video.")
     if suspect_vid.exists() or normal_vid.exists():
-        st.caption("⚡ **1-Click Sample Videos (preview & analyze):**")
+        st.markdown("#### ⚡ 1-Click Sample Videos")
         sc1, sc2 = st.columns(2)
         if suspect_vid.exists():
             with sc1:
@@ -433,6 +459,7 @@ with tab_inject:
                     st.success(f"Processed {n} keyframes from {normal_vid.name}!")
                     st.rerun()
 
+    st.markdown("#### 🧪 Custom Frame / Photo / Video Upload")
     with st.form("inject_form"):
         ic1, ic2, ic3, ic4 = st.columns(4)
         inj_time = ic1.text_input("Timestamp (HH:MM)", value="12:00")
@@ -447,7 +474,7 @@ with tab_inject:
         )
         uc1, uc2 = st.columns([2, 1])
         inj_media = uc1.file_uploader(
-            "Optional Real Image or Video Clip (PNG/JPG/MP4/MOV/AVI)",
+            "Upload Image or Video Clip (PNG/JPG/MP4/MOV/AVI)",
             type=["png", "jpg", "jpeg", "mp4", "mov", "avi"],
         )
         max_vid_frames = uc2.slider("Video Keyframes to Sample", min_value=2, max_value=6, value=4)

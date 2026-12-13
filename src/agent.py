@@ -19,7 +19,7 @@ class DroneSecurityAgent:
         self,
         db: Optional[FrameIndexDB] = None,
         api_key: Optional[str] = None,
-        model: str = "gemini-3.5-flash",
+        model: str = "gemini-3.5-flash-lite",
     ) -> None:
         self.db = db or FrameIndexDB(":memory:")
         self.memory = DualMemory(self.db, window_size=5)

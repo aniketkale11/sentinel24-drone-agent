@@ -24,9 +24,9 @@ class _GeminiFrameAnalysis(BaseModel):
 class GeminiAnalyst:
     """Thin wrapper around google-genai for frame perception, summary, and follow-up Q&A."""
 
-    FALLBACK_MODELS = ("gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite")
+    FALLBACK_MODELS = ("gemini-3.5-flash-lite", "gemini-3.5-flash")
 
-    def __init__(self, api_key: Optional[str] = None, model: str = "gemini-3.5-flash") -> None:
+    def __init__(self, api_key: Optional[str] = None, model: str = "gemini-3.5-flash-lite") -> None:
         self.api_key = (api_key or os.getenv("GEMINI_API_KEY") or "").strip()
         self.model = model
         self.last_error: Optional[str] = None
